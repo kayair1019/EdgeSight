@@ -1,0 +1,81 @@
+{
+    "productCode": "LABEL_DEMO",
+    "recipeVersion": "v2.0",
+    "imageSave": {
+        "policy": "ng_only",
+        "sampleInterval": 1,
+        "rootDir": "captures"
+    },
+    "checkpoints": [
+        {
+            "name": "label_gray",
+            "ruleType": "mean_gray",
+            "roi": {
+                "x": 165,
+                "y": 116,
+                "width": 317,
+                "height": 89
+            },
+            "threshold": 176.4
+        },
+        {
+            "name": "label_template",
+            "ruleType": "template_match",
+            "roi": {
+                "x": 165,
+                "y": 116,
+                "width": 317,
+                "height": 89
+            },
+            "threshold": 0.6633,
+            "params": {
+                "template_path": "templates/label_std.png"
+            }
+        },
+        {
+            "name": "label_color",
+            "ruleType": "color_area",
+            "roi": {
+                "x": 165,
+                "y": 116,
+                "width": 317,
+                "height": 89
+            },
+            "threshold": 20176.0,
+            "params": {
+                "hsv_lower": "18,30,100",
+                "hsv_upper": "38,255,255"
+            }
+        },
+        {
+            "name": "label_edge",
+            "ruleType": "edge_contour",
+            "roi": {
+                "x": 165,
+                "y": 116,
+                "width": 317,
+                "height": 89
+            },
+            "threshold": 372.0,
+            "params": {
+                "canny_low": "236",
+                "canny_high": "473"
+            }
+        },
+        {
+            "name": "label_position",
+            "ruleType": "position_offset",
+            "roi": {
+                "x": 165,
+                "y": 116,
+                "width": 317,
+                "height": 89
+            },
+            "threshold": 2.96,
+            "params": {
+                "expected_cx": "156.5",
+                "expected_cy": "45.3"
+            }
+        }
+    ]
+}

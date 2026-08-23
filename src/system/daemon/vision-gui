@@ -1,0 +1,133 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          vision-gui
+# Required-Start:    $local_fs $network
+# Required-Stop:     $local_fs $network
+# Default-Start:     5
+# Default-Stop:      0 6
+# Short-Description: Edge Vision Inspection Terminal
+### END INIT INFO
+
+#
+# vision-gui init.d 启动脚本
+#
+# 用于 SysVinit/BusyBox init 系统（i.MX6ULL 板子无 systemd）
+# 功能：start/stop/restart 视觉检测终端 GUI 进程
+#
+# 部署方式（在板子上一性执行）：
+#   cp vision-gui /etc/init.d/
+#   chmod +x /etc/init.d/vision-gui
+#   update-rc.d vision-gui defaults 99
+#
+# 作者：不甘心的咸鱼--闲鱼/不搭(414192836)--小红书
+# 闲鱼号：tb43915564
+# 修改日期：2026/6/19
+# 项目已申请版权，请勿倒卖！
+
+APP_BIN="/opt/platform/bin/vision_gui"
+APP_DIR="/opt/platform"
+PIDFILE="/var/run/vision-gui.pid"
+
+# init.d 进程不加载 /etc/profile，需显式设置所有 Qt 运行环境变量
+export QT_QPA_PLATFORM="linuxfb:fb=/dev/fb0"
+export QT_QPA_PLATFORM_PLUGIN_PATH=/usr/lib/plugins  # 设置 Qt 平台插件路径
+export QT_QPA_FB_TSLIB=1  # 启用触摸输入
+export QT_QPA_FONTDIR=/usr/share/fonts/ttf  # 设置字体目录
+export VISION_RECIPE_PATH=/opt/platform/config/demo_recipe.json  # 设置配方文件路径
+export VISION_CAMERA_INDEX="${VISION_CAMERA_INDEX:-2}"  # 设置摄像头索引
+export OTA_SERVER_URL="http://192.168.1.6:8888"  # 设置 OTA 服务器 URL
+export VISION_GATEWAY_IP="${VISION_GATEWAY_IP:-192.168.1.1}"  # 网络检查网关 IP
+export TZ="CST-8"  # 时区设为北京时间，解决日志/GUI 时间比实际慢 8 小时
+export VISION_NTP_SERVER="${VISION_NTP_SERVER:-pool.ntp.org}"  # NTP 服务器地址
+export LD_LIBRARY_PATH=/opt/platform/lib:${LD_LIBRARY_PATH:-}  # 设置库路径
+
+do_start()
+{
+    # 检查是否已在运行
+    if [ -f "$PIDFILE" ] && kill -0 $(cat "$PIDFILE") 2>/dev/null; then
+        echo "vision-gui is already running (PID $(cat $PIDFILE))"
+        return 0
+    fi
+
+    # 检查二进制文件是否存在
+    if [ ! -x "$APP_BIN" ]; then
+        echo "[Error] $APP_BIN not found or not executable"
+        return 1
+    fi
+
+    echo "Starting vision-gui..."
+    cd "$APP_DIR"
+
+    sleep 10
+    # 启动进程并替换二进制，/bin/sh代表shell解释器，先启动shell，然后接收到参数--后边
+    #的一堆，执行传入的参数命令，先cd到工作目录，再执行exec命令替换二进制
+    start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c "cd '$APP_DIR' && exec '$APP_BIN'"
+    
+
+    # 等待 PID 文件写入（最多 1 秒，防止 BusyBox 边缘竞态）
+    for _ in $(seq 1 10); do
+        [ -s "$PIDFILE" ] && break
+        sleep 0.1
+    done
+    echo "vision-gui started (PID $(cat $PIDFILE 2>/dev/null))"
+}
+
+do_stop()
+{
+    if [ ! -f "$PIDFILE" ]; then
+        echo "vision-gui is not running (no PID file)"
+        return 0
+    fi
+
+    echo "Stopping vision-gui..."
+    start-stop-daemon -K -p "$PIDFILE" 2>/dev/null
+    rm -f "$PIDFILE"
+
+    # 等待进程退出，最多 3 秒
+    i=0
+    while [ $i -lt 6 ]; do
+        if ! pidof vision_gui > /dev/null 2>&1; then
+            break
+        fi
+        sleep 0.5
+        i=$((i + 1))
+    done
+
+    # 如果仍在运行，强制杀死
+    if pidof vision_gui > /dev/null 2>&1; then
+        echo "Force killing vision-gui..."
+        killall -9 vision_gui 2>/dev/null
+    fi
+
+    echo "vision-gui stopped"
+}
+
+case "$1" in
+    start)
+        do_start
+        ;;
+    stop)
+        do_stop
+        ;;
+    restart)
+        do_stop
+        sleep 1
+        do_start
+        ;;
+    status)
+        if [ -f "$PIDFILE" ] && kill -0 $(cat "$PIDFILE") 2>/dev/null; then
+            echo "vision-gui is running (PID $(cat $PIDFILE))"
+            exit 0
+        else
+            echo "vision-gui is not running"
+            rm -f "$PIDFILE"
+            exit 3
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status}"
+        exit 1
+        ;;
+esac
+
+exit 0
